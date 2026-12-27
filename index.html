@@ -4,15 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Mission 2027</title>
-  <script src="https://accounts.google.com/gsi/client" async defer></script>
   <script>
-    // Replace this value with your Google Cloud OAuth 2.0 Web Client ID.
-window.MISSION_CONFIG = {
-  GOOGLE_CLIENT_ID: 'PASTE_GOOGLE_OAUTH_CLIENT_ID_HERE',
-  SPREADSHEET_ID: '1Lefqa0MzJSUVQYx4tRNS5cEwG6Hh4yBZMXj8B6RjE',
-  STEP_TARGET: 10000
-};
-
+    // Public Apps Script endpoint URL. The private token is entered in the
+    // website settings and stored only in this browser's localStorage.
+    window.MISSION_CONFIG = {
+      API_URL: 'https://script.google.com/macros/s/AKfycbxW7JTUrQNdFpDHZMpOw4PBjcGsOugJBhghmmLQCHNTx-4pXm5c1wK5gu7JPSw6qV7bmQ/exec',
+      STEP_TARGET: 10000
+    };
   </script>
   <style>
     :root{--bg:#0a0f18;--panel:#111a29;--panel2:#162236;--line:#26354c;--text:#edf3fc;--muted:#8fa1b9;--gold:#d7a64b;--gold2:#f0c875;--blue:#7da9e8;--green:#71c8a1;--red:#e58c8c;--shadow:0 18px 45px rgba(0,0,0,.22)}
@@ -34,7 +32,11 @@ window.MISSION_CONFIG = {
     .loading{color:var(--muted);font-size:12px;padding:25px;text-align:center}.error{color:#f0a0a0}.success{color:#8bd7b4}.footer-note{color:#657992;font-size:10px;text-align:center;margin-top:25px}
     @media(max-width:1050px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.overview-grid{grid-template-columns:1fr}.steps-panel{min-height:150px}.form-card{position:static}}
     [hidden]{display:none!important}
-    .connection-note{margin:0 0 18px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:rgba(12,20,32,.82);color:#cbd7e7}
+    .connection-note{margin:0 0 18px;padding:16px;border:1px solid var(--line);border-radius:12px;background:rgba(12,20,32,.91);color:#cbd7e7}
+    .connection-grid{display:grid;grid-template-columns:minmax(220px,1fr) minmax(220px,1fr);gap:12px;margin-top:12px;max-width:860px}
+    .connection-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px}
+    .connection-help{font-size:11px;color:var(--muted);margin:10px 0 0;max-width:900px}
+    @media(max-width:650px){.connection-grid{grid-template-columns:1fr}}
     @media(max-width:760px){.app{grid-template-columns:1fr}.sidebar{position:static;height:auto;min-height:0;padding:14px;gap:13px;border-right:0;border-bottom:1px solid var(--line)}.brand{padding:0 5px}.nav-label,.side-note{display:none}.nav{display:flex;overflow:auto}.nav button{flex:0 0 auto;padding:9px 11px}.nav button .ico{display:none}main{padding:22px 15px 35px}.hero-mark{display:none}.lower-grid,.page-grid{grid-template-columns:1fr}.field-grid{grid-template-columns:1fr}.field.full{grid-column:auto}.topbar{margin-bottom:18px}.steps-panel{gap:13px}.ring{width:115px;height:115px;flex-basis:115px}.kpi-value{font-size:25px}}
   </style>
 </head>
@@ -54,12 +56,21 @@ window.MISSION_CONFIG = {
   <main>
     <div class="topbar"><div class="crumb">MISSION 2027 <span style="color:#536982">/</span> <b id="crumbLabel">Overview</b></div><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end">
       <span class="date-badge" id="connectionStatus" role="status">Not connected</span>
-      <button class="btn btn-ghost" id="googleConnectBtn" type="button" onclick="connectGoogle()">Connect Google Sheet</button>
-      <button class="btn btn-ghost" id="googleDisconnectBtn" type="button" onclick="disconnectGoogle()" hidden>Disconnect</button>
+      <button class="btn btn-ghost" id="connectionSettingsBtn" type="button">Connection settings</button>
+      <button class="btn btn-ghost" id="disconnectButton" type="button" hidden>Disconnect</button>
       <span class="date-badge" id="todayLabel">Loading date…</span>
     </div></div>
     <section class="hero"><div><div class="eyebrow">PERSONAL PERFORMANCE SYSTEM</div><h1 id="pageTitle">Build the year. One day at a time.</h1><p id="pageSubtitle">A clear view of your habits, technical learning, and career progress.</p></div><div class="hero-mark">2027</div></section>
-    <div class="connection-note" id="connectionNote">Connect with the Google account that owns your Mission 2027 spreadsheet. The website uses Google sign-in to read and update your sheet; no shared API key is embedded in this public website.</div>
+    <section class="connection-note" id="connectionNote" aria-label="Google Sheets connection setup">
+      <strong>Connect Mission 2027 to your Google Sheet</strong>
+      <p class="form-sub" style="margin:5px 0 0">Enter the Apps Script web app URL and the private token configured near the top of Code.gs.</p>
+      <div class="connection-grid">
+        <div class="field"><label for="apiUrl">Apps Script web app URL</label><input id="apiUrl" type="url" autocomplete="url" spellcheck="false"></div>
+        <div class="field"><label for="apiKey">Private access token</label><input id="apiKey" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your private token"></div>
+      </div>
+      <div class="connection-actions"><button class="btn" id="connectButton" type="button">Save &amp; connect</button><span class="notice" id="connectionMessage" aria-live="polite"></span></div>
+      <p class="connection-help">The URL and token are saved in this browser only. The token is not included in GitHub files. Anyone with your token could access your tracker, so do not share it. This is a shared-secret gate, not Google-account login.</p>
+    </section>
 
     <section class="view active" id="view-overview">
       <div class="grid kpis">
@@ -133,153 +144,176 @@ window.MISSION_CONFIG = {
   </main>
 </div>
 <script>
-  const state = { data: null, accessToken: null, tokenClient: null };
+(() => {
+  'use strict';
   const $ = id => document.getElementById(id);
-  const SHEETS_API = 'https://sheets.googleapis.com/v4/spreadsheets';
-  const SCOPE = 'https://www.googleapis.com/auth/spreadsheets';
+  const STORAGE_KEY = 'mission2027_connection_v1';
+  const state = { data:null, dailyRows:[], jobRows:[], conceptRows:[], apiUrl:'', token:'', connected:false, loading:false, stepTarget:10000 };
+  const DEFAULT_API_URL = (window.MISSION_CONFIG && window.MISSION_CONFIG.API_URL) || '';
   const todayISO = () => { const d=new Date(); return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-'); };
   const fmtDate = value => { if(!value) return '—'; const s=String(value); const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(s); if(!m) return s; return new Date(Number(m[1]),Number(m[2])-1,Number(m[3])).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}); };
   const number = value => (Number(value)||0).toLocaleString('en-IN');
   const esc = value => String(value==null?'':value).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const statusClass = status => status==='Offer'?'green':status==='Rejected'?'red':status==='Interview'?'gold':'';
-  function setMessage(id,text,kind=''){ const el=$(id); el.textContent=text; el.className='notice '+kind; }
-  function setConnection(message, connected=false){ $('connectionStatus').textContent=message; $('googleConnectBtn').hidden=connected; $('googleDisconnectBtn').hidden=!connected; $('connectionNote').hidden=connected; }
-  function switchView(name){ document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active',v.id==='view-'+name)); document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===name)); const labels={overview:['Overview','Build the year. One day at a time.','A clear view of your habits, technical learning, and career progress.'],daily:['Daily Log','Make each day count.','Record your steps, learning, and reading habit.'],jobs:['Job Applications','Turn effort into opportunities.','Track applications, follow-ups, and hiring progress.'],concepts:['Concept Tracker','Learn it. Understand it. Revisit it.','Build a visible record of your technical learning.']}; $('crumbLabel').textContent=labels[name][0]; $('pageTitle').textContent=labels[name][1]; $('pageSubtitle').textContent=labels[name][2]; }
+
+  function setMessage(id,text,kind=''){ const el=$(id); if(!el)return; el.textContent=text; el.className='notice '+kind; }
+  function setConnection(message, connected=false){
+    $('connectionStatus').textContent=message;
+    $('connectionNote').hidden=connected;
+    $('disconnectButton').hidden=!connected;
+    $('connectionSettingsBtn').textContent=connected?'Edit connection':'Connection settings';
+    if($('connectionMessage')) setMessage('connectionMessage',message,connected?'success':'');
+  }
+  function switchView(name){
+    document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active',v.id==='view-'+name));
+    document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===name));
+    const labels={overview:['Overview','Build the year. One day at a time.','A clear view of your habits, technical learning, and career progress.'],daily:['Daily Log','Make each day count.','Record your steps, learning, and reading habit.'],jobs:['Job Applications','Turn effort into opportunities.','Track applications, follow-ups, and hiring progress.'],concepts:['Concept Tracker','Learn it. Understand it. Revisit it.','Build a visible record of your technical learning.']};
+    $('crumbLabel').textContent=labels[name][0]; $('pageTitle').textContent=labels[name][1]; $('pageSubtitle').textContent=labels[name][2];
+  }
   document.querySelectorAll('.nav button').forEach(b=>b.addEventListener('click',()=>switchView(b.dataset.view)));
 
-  function connectGoogle(){
-    const cfg=window.MISSION_CONFIG||{};
-    if(!cfg.GOOGLE_CLIENT_ID || cfg.GOOGLE_CLIENT_ID==='PASTE_GOOGLE_OAUTH_CLIENT_ID_HERE'){
-      setConnection('Setup required');
-      alert('Google OAuth is not configured yet. Add your Google OAuth Web Client ID to MISSION_CONFIG in index.html first.');
-      return;
-    }
-    if(!window.google || !google.accounts || !google.accounts.oauth2){
-      alert('Google sign-in is still loading. Refresh the page and try again.'); return;
-    }
-    state.tokenClient=google.accounts.oauth2.initTokenClient({
-      client_id:cfg.GOOGLE_CLIENT_ID,
-      scope:SCOPE,
-      callback: async (response)=>{
-        if(response.error){setConnection('Sign-in failed');alert('Google sign-in failed: '+response.error);return;}
-        state.accessToken=response.access_token;
-        setConnection('Connected to Google Sheets',true);
-        try{await loadData();}catch(err){setConnection('Sheet connection failed');showLoadError(err);}
-      }
-    });
-    state.tokenClient.requestAccessToken({prompt:'consent'});
+  function readSavedConfig(){
+    try { const saved=JSON.parse(localStorage.getItem(STORAGE_KEY)||'{}'); return {url:String(saved.url||DEFAULT_API_URL),key:String(saved.key||'')}; }
+    catch(ignored){ return {url:DEFAULT_API_URL,key:''}; }
   }
-  function disconnectGoogle(){ state.accessToken=null;state.data=null;setConnection('Not connected');renderDisconnected(); }
-  async function apiRequest(path, options={}){
-    if(!state.accessToken) throw new Error('Connect your Google account first.');
-    const response=await fetch(SHEETS_API+'/'+encodeURIComponent(MISSION_CONFIG.SPREADSHEET_ID)+'/'+path,{
-      ...options, headers:{'Authorization':'Bearer '+state.accessToken,'Content-Type':'application/json',...(options.headers||{})}
-    });
-    const body=await response.json().catch(()=>({}));
-    if(!response.ok){
-      const msg=body.error&&body.error.message?body.error.message:`Google Sheets API error (${response.status})`;
-      if(response.status===401){state.accessToken=null;setConnection('Session expired');}
-      throw new Error(msg);
+  function saveConfig(url,key){
+    localStorage.setItem(STORAGE_KEY,JSON.stringify({url:url,key:key}));
+    state.apiUrl=url; state.token=key;
+  }
+  function buildApiUrl(params){
+    const url=new URL(state.apiUrl);
+    Object.entries(params).forEach(([key,value])=>url.searchParams.set(key,String(value)));
+    url.searchParams.set('_',String(Date.now()));
+    return url.toString();
+  }
+  async function getJson(params={}){
+    if(!state.apiUrl||!state.token) throw new Error('Enter the Apps Script URL and private token in Connection settings.');
+    let response;
+    try{
+      response=await fetch(buildApiUrl({key:state.token,...params}),{method:'GET',mode:'cors',redirect:'follow',cache:'no-store'});
+    }catch(error){
+      throw new Error('Could not reach Apps Script. Check the web app URL, deployment access and internet connection. '+(error.message||''));
     }
+    const raw=await response.text();
+    let body;
+    try{body=JSON.parse(raw);}catch(ignored){throw new Error('Apps Script did not return JSON. Confirm that the URL ends in /exec and the web app is deployed for access by Anyone.');}
+    if(!response.ok) throw new Error(body.error||('Apps Script request failed ('+response.status+').'));
+    if(body && body.error) throw new Error(body.error);
     return body;
   }
-  async function readRange(range){
-    const path='values/'+encodeURIComponent(range)+'?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=SERIAL_NUMBER';
-    const result=await apiRequest(path);
-    return result.values||[];
+  async function getDashboard(){
+    const data=await getJson();
+    if(!data||data.ok!==true||!data.metrics) throw new Error('Unexpected API response. Make sure the latest Mission 2027 Code.gs is deployed.');
+    return data;
   }
-  function serialDateToISO(value){
-    if(typeof value==='number' && Number.isFinite(value)){
-      const d=new Date(Date.UTC(1899,11,30)+Math.round(value)*86400000);
-      return d.toISOString().slice(0,10);
+  function wait(ms){return new Promise(resolve=>setTimeout(resolve,ms));}
+
+  // Expense Tracker pattern: plain-text no-cors POST, then verify the exact
+  // request by polling the doGet opId status endpoint. Never blindly resubmit.
+  async function postAndConfirm(action,payload){
+    if(!state.connected) throw new Error('Connect your Google Sheet first.');
+    const requestId=(crypto.randomUUID?crypto.randomUUID():('req_'+Date.now()+'_'+Math.random().toString(36).slice(2)));
+    const body={key:state.token,requestId:requestId,action:action,data:payload||{}};
+    try{
+      await fetch(state.apiUrl,{
+        method:'POST',mode:'no-cors',redirect:'follow',cache:'no-store',
+        headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify(body)
+      });
+    }catch(error){
+      throw new Error('Could not send the save request to Apps Script. Check your connection. '+(error.message||''));
     }
-    if(value instanceof Date) return value.toISOString().slice(0,10);
-    const s=String(value||'');
-    const iso=/^(\d{4}-\d{2}-\d{2})/.exec(s); if(iso)return iso[1];
-    const parsed=new Date(s); return Number.isNaN(parsed.getTime())?'':parsed.toISOString().slice(0,10);
+    let lastStatus='unknown';
+    for(let attempt=0;attempt<15;attempt++){
+      if(attempt>0) await wait(600);
+      const status=await getJson({opId:requestId});
+      lastStatus=String(status.status||'unknown');
+      if(lastStatus==='success') return status;
+      if(lastStatus==='error') throw new Error(status.error||'Apps Script could not save this entry.');
+      if(lastStatus==='unknown') continue;
+    }
+    throw new Error('The save request was sent, but its result could not be confirmed. Do not submit it again yet. Check the Google Sheet and Apps Script → Executions first.');
   }
-  function rowsToObjects(values){
-    if(!values||values.length<2)return [];
-    const headers=values[0];
-    return values.slice(1).filter(row=>row.some(v=>v!==''&&v!==null&&v!==undefined)).map(row=>{
-      const obj={}; headers.forEach((h,i)=>obj[h]=row[i]===undefined?'':row[i]);
-      ['Date','Applied Date','Date Learned','Revision Due'].forEach(k=>{if(obj[k]!==undefined&&obj[k]!=='')obj[k]=serialDateToISO(obj[k]);});
-      return obj;
-    });
-  }
+
   async function loadData(){
-    const [dailyValues,jobValues,conceptValues]=await Promise.all([
-      readRange("'Daily Log'!A:I"),readRange("'Job Applications'!A:H"),readRange("'Concept Tracker'!A:I")
-    ]);
-    const dailyRows=rowsToObjects(dailyValues), jobRows=rowsToObjects(jobValues), conceptRows=rowsToObjects(conceptValues);
-    const today=todayISO();
-    const totalSteps=dailyRows.reduce((sum,r)=>sum+(Number(r['Steps Completed'])||0),0);
-    const bookDays=dailyRows.filter(r=>String(r['Book Read Today'])==='Yes').length;
-    const todayRow=dailyRows.find(r=>r.Date===today);
-    const activeStatuses=['Applied','Assessment','Interview'];
-    const data={ok:true,metrics:{daysLogged:dailyRows.length,totalSteps,averageSteps:dailyRows.length?Math.round(totalSteps/dailyRows.length):0,bookDays,applications:jobRows.length,activeApplications:jobRows.filter(r=>activeStatuses.includes(String(r.Status))).length,conceptsTracked:conceptRows.length,todaySteps:todayRow?Number(todayRow['Steps Completed'])||0:0,todayLogged:!!todayRow},daily:dailyRows.slice(-14).reverse(),jobs:jobRows.slice(-10).reverse(),concepts:conceptRows.slice(-10).reverse()};
-    state.data={dailyRows,jobRows,conceptRows};
-    renderAll(data);setConnection('Connected to Google Sheets',true);return data;
+    const data=await getDashboard();
+    state.data=data;
+    state.dailyRows=Array.isArray(data.allDaily)?data.allDaily:(data.daily||[]);
+    state.jobRows=Array.isArray(data.allJobs)?data.allJobs:(data.jobs||[]);
+    state.conceptRows=Array.isArray(data.allConcepts)?data.allConcepts:(data.concepts||[]);
+    state.stepTarget=Number(data.settings&&data.settings.stepTarget)||Number((window.MISSION_CONFIG||{}).STEP_TARGET)||10000;
+    renderAll(data);
+    state.connected=true;
+    setConnection('Connected · '+(data.spreadsheet||'Mission 2027'),true);
+    return data;
+  }
+  async function connectAndLoad(){
+    if(state.loading)return;
+    const url=$('apiUrl').value.trim(); const key=$('apiKey').value.trim();
+    if(!/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/.test(url)){
+      setConnection('Enter a valid Apps Script /exec URL.'); $('connectionNote').hidden=false; return;
+    }
+    if(key.length<24){setConnection('Enter the private token configured in Code.gs (at least 24 characters).');$('connectionNote').hidden=false;return;}
+    saveConfig(url,key);
+    state.loading=true; $('connectButton').disabled=true; $('connectButton').textContent='Connecting…';
+    setConnection('Connecting to Google Sheets…'); $('connectionNote').hidden=false;
+    try{await loadData();}
+    catch(error){state.connected=false;setConnection(error.message);$('connectionNote').hidden=false;}
+    finally{state.loading=false;$('connectButton').disabled=false;$('connectButton').textContent='Save & connect';}
+  }
+  function disconnect(){
+    localStorage.removeItem(STORAGE_KEY); state.connected=false; state.data=null; state.dailyRows=[]; state.jobRows=[]; state.conceptRows=[]; state.token='';
+    $('apiKey').value=''; setConnection('Connection cleared.'); $('connectionNote').hidden=false; renderDisconnected();
   }
   function showLoadError(error){['recentDaily','recentJobs','dailyTable','jobsTable','conceptTable'].forEach(id=>$(id).innerHTML='<div class="loading error">Could not load data: '+esc(error.message||error)+'</div>');}
-  function renderDisconnected(){showLoadError(new Error('Connect your Google account to load your tracker.'));}
-  function renderAll(data){ const m=data.metrics||{}; $('kDays').textContent=number(m.daysLogged); $('kAvg').textContent=number(m.averageSteps); $('kBooks').textContent=number(m.bookDays); $('kJobs').textContent=number(m.applications); $('todaySteps').textContent=number(m.todaySteps); const target=Number(MISSION_CONFIG.STEP_TARGET)||10000;const pct=Math.min(100,Math.round((Number(m.todaySteps)||0)/target*100)); $('stepPercent').textContent=pct+'% complete'; $('stepsRemaining').textContent=number(Math.max(0,target-(Number(m.todaySteps)||0)))+' steps remaining'; $('stepsProgress').style.width=pct+'%'; $('stepsRing').style.setProperty('--pct',pct); $('todayLogState').textContent=m.todayLogged?'Today’s entry is saved.':'No entry saved for today yet.'; renderChart(data.daily||[]); renderDaily(data.daily||[],'recentDaily',5); renderDaily(data.daily||[],'dailyTable',14); renderJobs(data.jobs||[],'recentJobs',5); renderJobs(data.jobs||[],'jobsTable',10); renderConcepts(data.concepts||[]); fillJobSelect(data.jobs||[]); }
-  function renderChart(rows){ const target=$('stepsChart'); const list=rows.slice(0,7).reverse(); if(!list.length){target.innerHTML='<div class="empty" style="width:100%">Your steps chart will appear after your first daily entry.</div>';return;} const max=Math.max(Number(MISSION_CONFIG.STEP_TARGET)||10000,...list.map(r=>Number(r['Steps Completed'])||0)); target.innerHTML=list.map(r=>{const v=Number(r['Steps Completed'])||0;const h=Math.max(2,Math.round(v/max*100));return '<div class="bar-col"><small>'+number(v)+'</small><div class="bar-track"><div class="bar-fill" style="height:'+h+'%"></div></div><label>'+fmtDate(r.Date).replace(/\s\d{4}$/,'')+'</label></div>';}).join(''); }
-  function table(headers,rows){ if(!rows.length)return '<div class="empty">No records yet. Add your first entry to get started.</div>';return '<table><thead><tr>'+headers.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table>'; }
-  function renderDaily(rows,target,limit){ const list=rows.slice(0,limit);$(target).innerHTML=table(['DATE','STEPS','LEARNING','BOOK'],list.map(r=>'<tr><td>'+fmtDate(r.Date)+'</td><td>'+number(r['Steps Completed'])+'</td><td>'+esc(r['Concepts Studied']||'—')+'</td><td><span class="pill '+(r['Book Read Today']==='Yes'?'green':'')+'">'+esc(r['Book Read Today']||'No')+'</span></td></tr>')); }
-  function renderJobs(rows,target,limit){ const list=rows.slice(0,limit);$(target).innerHTML=table(['DATE','COMPANY / ROLE','STATUS'],list.map(r=>'<tr><td>'+fmtDate(r['Applied Date'])+'</td><td><strong>'+esc(r.Company)+'</strong><br><span style="color:#91a3ba">'+esc(r.Role)+'</span></td><td><span class="pill '+statusClass(r.Status)+'">'+esc(r.Status)+'</span></td></tr>')); }
-  function renderConcepts(rows){ $('conceptTable').innerHTML=table(['DATE','CONCEPT','DOMAIN','STATUS'],rows.map(r=>'<tr><td>'+fmtDate(r['Date Learned'])+'</td><td><strong>'+esc(r.Concept)+'</strong><br><span style="color:#91a3ba">Confidence '+esc(r['Confidence (1-5)'])+'/5</span></td><td>'+esc(r['Topic / Domain']||'—')+'</td><td><span class="pill '+(r.Status==='Revised'?'green':r.Status==='Needs Revision'?'gold':'')+'">'+esc(r.Status)+'</span></td></tr>')); }
-  function fillJobSelect(rows){ const select=$('updateJobId');const current=select.value;select.innerHTML='<option value="">Select an application</option>'+rows.map(r=>'<option value="'+esc(r['Application ID'])+'">'+esc(r.Company+' — '+r.Role+' ('+r['Applied Date']+')')+'</option>').join('');if(current)select.value=current; }
-  function columnToLetter(column){let n=column,s='';while(n){let r=(n-1)%26;s=String.fromCharCode(65+r)+s;n=Math.floor((n-1)/26);}return s;}
-  async function writeRow(sheetName,rowNumber,values){
-    const range=`'${sheetName}'!A${rowNumber}:${columnToLetter(values.length)}${rowNumber}`;
-    return apiRequest('values/'+encodeURIComponent(range)+'?valueInputOption=USER_ENTERED',{method:'PUT',body:JSON.stringify({range,majorDimension:'ROWS',values:[values]})});
+  function renderDisconnected(){showLoadError(new Error('Connect your Mission 2027 Google Sheet to load tracker data.'));}
+  function renderAll(data){
+    const m=data.metrics||{}; $('kDays').textContent=number(m.daysLogged); $('kAvg').textContent=number(m.averageSteps); $('kBooks').textContent=number(m.bookDays); $('kJobs').textContent=number(m.applications); $('todaySteps').textContent=number(m.todaySteps);
+    const target=state.stepTarget||10000; const pct=Math.min(100,Math.round((Number(m.todaySteps)||0)/target*100));
+    $('stepPercent').textContent=pct+'% complete'; $('stepsRemaining').textContent=number(Math.max(0,target-(Number(m.todaySteps)||0)))+' steps remaining'; $('stepsProgress').style.width=pct+'%'; $('stepsRing').style.setProperty('--pct',pct); $('todayLogState').textContent=m.todayLogged?'Today’s entry is saved.':'No entry saved for today yet.';
+    renderChart(data.daily||[]); renderDaily(data.daily||[],'recentDaily',5); renderDaily(data.daily||[],'dailyTable',14); renderJobs(data.jobs||[],'recentJobs',5); renderJobs(data.jobs||[],'jobsTable',10); renderConcepts(data.concepts||[]); fillJobSelect(state.jobRows.slice().reverse());
   }
-  async function appendRow(sheetName,values){
-    const range=`'${sheetName}'!A:${columnToLetter(values.length)}`;
-    return apiRequest('values/'+encodeURIComponent(range)+':append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS',{method:'POST',body:JSON.stringify({majorDimension:'ROWS',values:[values]})});
+  function renderChart(rows){
+    const target=$('stepsChart'); const list=rows.slice(0,7).reverse();
+    if(!list.length){target.innerHTML='<div class="empty" style="width:100%">Your steps chart will appear after your first daily entry.</div>';return;}
+    const max=Math.max(state.stepTarget||10000,...list.map(r=>Number(r['Steps Completed'])||0));
+    target.innerHTML=list.map(r=>{const v=Number(r['Steps Completed'])||0;const h=Math.max(2,Math.round(v/max*100));return '<div class="bar-col"><small>'+number(v)+'</small><div class="bar-track"><div class="bar-fill" style="height:'+h+'%"></div></div><label>'+fmtDate(r.Date).replace(/\s\d{4}$/,'')+'</label></div>';}).join('');
   }
-  async function saveOrUpdateDaily(p){
-    if(!p.date)throw new Error('Select a date.');const steps=Number(p.steps);if(!Number.isInteger(steps)||steps<0)throw new Error('Steps must be a non-negative whole number.');
-    const rows=state.data.dailyRows;const index=rows.findIndex(r=>r.Date===p.date);const target=Number(MISSION_CONFIG.STEP_TARGET)||10000;
-    const values=[p.date,steps,target,steps/target,p.concepts||'',p.bookRead||'No',p.bookName||'',p.notes||'',new Date().toISOString()];
-    if(index>=0)await writeRow('Daily Log',index+2,values);else await appendRow('Daily Log',values);
-  }
-  async function saveJob(p){
-    if(!p.appliedDate||!p.company.trim()||!p.role.trim())throw new Error('Applied date, company and role are required.');
-    if(p.jobLink&&!/^https?:\/\//i.test(p.jobLink))throw new Error('Job link must start with http:// or https://.');
-    const duplicate=state.data.jobRows.find(r=>r['Applied Date']===p.appliedDate&&String(r.Company).trim().toLowerCase()===p.company.trim().toLowerCase()&&String(r.Role).trim().toLowerCase()===p.role.trim().toLowerCase());
-    if(duplicate)throw new Error('This company, role and applied date already exist. Update the existing record instead.');
-    await appendRow('Job Applications',[crypto.randomUUID(),p.appliedDate,p.company.trim(),p.role.trim(),p.jobLink||'',p.status||'Applied',p.feedback||'',new Date().toISOString()]);
-  }
-  async function updateJob(p){
-    if(!p.applicationId)throw new Error('Select an application first.');const index=state.data.jobRows.findIndex(r=>String(r['Application ID'])===p.applicationId);if(index<0)throw new Error('Application not found. Refresh and try again.');
-    const sheetRow=index+2;const range=`'Job Applications'!F${sheetRow}:H${sheetRow}`;
-    await apiRequest('values/'+encodeURIComponent(range)+'?valueInputOption=USER_ENTERED',{method:'PUT',body:JSON.stringify({range,majorDimension:'ROWS',values:[[p.status,p.feedback||'',new Date().toISOString()]]})});
-  }
-  async function saveConcept(p){
-    if(!p.dateLearned||!p.concept.trim())throw new Error('Date learned and concept are required.');
-    const rows=state.data.conceptRows;const index=p.conceptId?rows.findIndex(r=>String(r['Concept ID'])===p.conceptId):-1;
-    const values=[p.conceptId||crypto.randomUUID(),p.dateLearned,p.concept.trim(),p.topic||'',Number(p.confidence)||3,p.revisionDue||'',p.status||'Learning',p.notes||'',new Date().toISOString()];
-    if(index>=0)await writeRow('Concept Tracker',index+2,values);else await appendRow('Concept Tracker',values);
-  }
+  function table(headers,rows){if(!rows.length)return '<div class="empty">No records yet. Add your first entry to get started.</div>';return '<table><thead><tr>'+headers.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table>';}
+  function renderDaily(rows,target,limit){const list=rows.slice(0,limit);$(target).innerHTML=table(['DATE','STEPS','LEARNING','BOOK'],list.map(r=>'<tr><td>'+fmtDate(r.Date)+'</td><td>'+number(r['Steps Completed'])+'</td><td>'+esc(r['Concepts Studied']||'—')+'</td><td><span class="pill '+(r['Book Read Today']==='Yes'?'green':'')+'">'+esc(r['Book Read Today']||'No')+'</span></td></tr>'));}
+  function renderJobs(rows,target,limit){const list=rows.slice(0,limit);$(target).innerHTML=table(['DATE','COMPANY / ROLE','STATUS'],list.map(r=>'<tr><td>'+fmtDate(r['Applied Date'])+'</td><td><strong>'+esc(r.Company)+'</strong><br><span style="color:#91a3ba">'+esc(r.Role)+'</span></td><td><span class="pill '+statusClass(r.Status)+'">'+esc(r.Status)+'</span></td></tr>'));}
+  function renderConcepts(rows){$('conceptTable').innerHTML=table(['DATE','CONCEPT','DOMAIN','STATUS'],rows.map(r=>'<tr><td>'+fmtDate(r['Date Learned'])+'</td><td><strong>'+esc(r.Concept)+'</strong><br><span style="color:#91a3ba">Confidence '+esc(r['Confidence (1-5)'])+'/5</span></td><td>'+esc(r['Topic / Domain']||'—')+'</td><td><span class="pill '+(r.Status==='Revised'?'green':r.Status==='Needs Revision'?'gold':'')+'">'+esc(r.Status)+'</span></td></tr>'));}
+  function fillJobSelect(rows){const select=$('updateJobId');const current=select.value;select.innerHTML='<option value="">Select an application</option>'+rows.map(r=>'<option value="'+esc(r['Application ID'])+'">'+esc(r.Company+' — '+r.Role+' ('+r['Applied Date']+')')+'</option>').join('');if(current)select.value=current;}
+
   async function runServer(action,payload,successId,button){
     if(button)button.disabled=true;
     try{
-      if(action==='saveDailyEntry')await saveOrUpdateDaily(payload);
-      else if(action==='saveJobApplication')await saveJob(payload);
-      else if(action==='updateJobStatus')await updateJob(payload);
-      else if(action==='saveConcept')await saveConcept(payload);
-      if(successId)setMessage(successId,'Saved successfully.','success');
-      await loadData();
+      await postAndConfirm(action,payload);
+      // The server has confirmed the write. A later refresh problem must not
+      // make the user think the save failed or encourage a duplicate retry.
+      if(successId)setMessage(successId,'Saved successfully to Google Sheets.','success');
+      try{await loadData();}catch(refreshError){if(successId)setMessage(successId,'Saved successfully, but dashboard refresh failed: '+refreshError.message,'success');else alert('Saved successfully. Refresh failed: '+refreshError.message);}
     }catch(error){if(successId)setMessage(successId,error.message||String(error),'error');else alert(error.message||String(error));}
     finally{if(button)button.disabled=false;}
   }
+
   $('dailyForm').addEventListener('submit',e=>{e.preventDefault();const p={date:$('dailyDate').value,steps:$('steps').value,concepts:$('dailyConcepts').value,bookRead:$('bookRead').value,bookName:$('bookName').value,notes:$('dailyNotes').value};runServer('saveDailyEntry',p,'dailyMsg',e.submitter);});
   $('jobForm').addEventListener('submit',e=>{e.preventDefault();const p={appliedDate:$('appliedDate').value,company:$('company').value,role:$('role').value,jobLink:$('jobLink').value,status:$('jobStatus').value,feedback:$('feedback').value};runServer('saveJobApplication',p,'jobMsg',e.submitter);});
   $('jobUpdateForm').addEventListener('submit',e=>{e.preventDefault();const p={applicationId:$('updateJobId').value,status:$('updateStatus').value,feedback:$('updateFeedback').value};runServer('updateJobStatus',p,'jobUpdateMsg',e.submitter);});
   $('conceptForm').addEventListener('submit',e=>{e.preventDefault();const p={dateLearned:$('dateLearned').value,concept:$('concept').value,topic:$('topic').value,confidence:$('confidence').value,revisionDue:$('revisionDue').value,status:$('conceptStatus').value,notes:$('conceptNotes').value};runServer('saveConcept',p,'conceptMsg',e.submitter);});
-  const today=todayISO();['dailyDate','appliedDate','dateLearned'].forEach(id=>$(id).value=today);$('todayLabel').textContent=new Date().toLocaleDateString('en-IN',{weekday:'long',day:'2-digit',month:'long',year:'numeric'});setConnection('Not connected');renderDisconnected();
+
+  $('connectButton').addEventListener('click',connectAndLoad);
+  $('disconnectButton').addEventListener('click',disconnect);
+  $('connectionSettingsBtn').addEventListener('click',()=>{$('connectionNote').hidden=!$('connectionNote').hidden;if(!$('connectionNote').hidden)$('apiKey').focus();});
+
+  const today=todayISO();
+  ['dailyDate','appliedDate','dateLearned'].forEach(id=>$(id).value=today);
+  $('todayLabel').textContent=new Date().toLocaleDateString('en-IN',{weekday:'long',day:'2-digit',month:'long',year:'numeric'});
+  const saved=readSavedConfig();
+  $('apiUrl').value=saved.url;
+  $('apiKey').value=saved.key;
+  if(saved.key&&saved.url){state.apiUrl=saved.url;state.token=saved.key;connectAndLoad();}
+  else{setConnection('Not connected');renderDisconnected();}
+})();
 </script>
 </body>
 </html>
